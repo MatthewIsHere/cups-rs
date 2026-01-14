@@ -436,19 +436,18 @@ impl Destinations {
 
     /// Get the default destination
     pub fn get_default() -> Result<Destination> {
-        // Get all destinations first
-        let all_dests = Self::get_all()?;
-
-        for i in 0..all_dests.num_dests as isize {
-            unsafe {
-                let dest = &*(all_dests.dests.offset(i));
-                if dest.is_default != 0 {
-                    return Destination::from_raw(all_dests.dests.offset(i));
-                }
-            }
+        let dest = unsafe {
+            // See https://www.cups.org/doc/cupspm.html#cupsGetNamedDest
+            // The default CUPS connection is CUPS_HTTP_DEFAULT, which is defined as a NULL pointer
+            // If "name" is NULL, the default printer for the current user will be returned.
+            // instance is usually NULL
+            bindings::cupsGetNamedDest(ptr::null_mut(), ptr::null_mut(), ptr::null_mut())
+        };
+        if dest.is_null() {
+            return Err(Error::DestinationNotFound("Default printer".to_string()))
         }
 
-        Err(Error::DestinationNotFound("Default printer".to_string()))
+        unsafe { Destination::from_raw(dest) }
     }
 
     /// Convert to a Vec of Destination objects
