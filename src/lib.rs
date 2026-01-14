@@ -28,7 +28,17 @@
 //! }
 //! ```
 //!
-//! ### Printing a Document
+//! ### Quickly Printing a File
+//! 
+//! ```no_run
+//! use cups_rs::{get_default_destination, print_file};
+//! 
+//! let printer = get_default_destination().expect("No default printer");
+//! let job_id = print_file(&printer, "My Document", "document.pdf")
+//!     .expect("Failed to dispatch document");
+//! ```
+//! 
+//! ### Submitting a Job
 //!
 //! ```no_run
 //! use cups_rs::{get_default_destination, create_job};
@@ -184,7 +194,7 @@ pub use destination::{
 pub use error::{Error, ErrorCategory, Result};
 pub use job::{
     ColorMode, DuplexMode, JobInfo, JobStatus, Orientation, PrintOptions, PrintQuality,
-    create_job, create_job_with_options, get_active_jobs, get_completed_jobs,
+    create_job, create_job_with_options, get_active_jobs, get_completed_jobs, print_file, print_file_with_options
 };
 pub use ipp::{
     IppAttribute, IppOperation, IppRequest, IppResponse, IppStatus, IppTag, IppValueTag,

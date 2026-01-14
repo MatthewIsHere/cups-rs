@@ -1,5 +1,7 @@
-use crate::constants::*;
-use std::collections::HashMap;
+use crate::{constants::*, error::Result};
+use crate::bindings::cups_option_t;
+use std::ops::Deref;
+use std::{collections::HashMap, ffi::{CString, c_char}};
 
 #[derive(Debug, Clone)]
 pub struct PrintOptions {
@@ -58,12 +60,36 @@ impl PrintOptions {
             .collect()
     }
 
+    /// Used internally to compose a *cups_options_t ptr array
+    pub fn as_cups_option_t(&self) -> Result<Vec<cups_option_t>> {
+        self.options
+        .iter()
+        .map(|(k, v)| -> Result<cups_option_t> {
+            // Create cstring pointers from the values in self. 
+            // The new option struct should own their memory.
+            let name = CString::new(k.deref())?.into_raw() as *mut c_char;
+            let value = CString::new(v.deref())?.into_raw() as *mut c_char;
+            // If the Vec is dropped or a cups_option_t is dropped, the user must free the fields
+            // using CString::from_raw()
+            Ok(cups_option_t { name, value })
+        })
+        .collect()
+    }
+
     pub fn len(&self) -> usize {
         self.options.len()
     }
 
     pub fn is_empty(&self) -> bool {
         self.options.is_empty()
+    }
+}
+
+/// Only use if the option was created via PrintOptions::as_cups_option_t
+pub unsafe fn drop_cups_option_t(option: cups_option_t) {
+    unsafe {
+        let _ = CString::from_raw(option.name);
+        let _ = CString::from_raw(option.value);
     }
 }
 
@@ -205,3 +231,4 @@ mod tests {
         assert_eq!(Orientation::Landscape.to_string(), "4");
     }
 }
+

@@ -4,7 +4,7 @@ mod options;
 mod status;
 
 pub use management::{cancel_job, get_active_jobs, get_completed_jobs, get_job_info, get_jobs};
-pub use options::{ColorMode, DuplexMode, Orientation, PrintOptions, PrintQuality};
+pub use options::{ColorMode, DuplexMode, Orientation, PrintOptions, PrintQuality, drop_cups_option_t};
 pub use status::{JobInfo, JobStatus};
 
 use crate::bindings;
@@ -13,9 +13,10 @@ use crate::error::{Error, Result};
 use crate::error_helpers::{
     check_document_size, cups_error_to_our_error, validate_document_format,
 };
-use std::ffi::CString;
+use std::ffi::{CString, c_int};
 use std::fs::File;
 use std::io::Read;
+use std::ops::Deref;
 use std::path::Path;
 use std::ptr;
 
@@ -381,4 +382,41 @@ pub fn create_job_with_options(
             Some(&dest.name),
         ))
     }
+}
+
+/// Similar to UNIX's `lp`, this function calls cupsPrintFile to quickly dispatch a file to a given destination.
+pub fn print_file<P: AsRef<Path>>(dest: &Destination, title: &str, file_path: P) -> Result<i32> {
+    print_file_with_options(dest, title, file_path, &PrintOptions::default())
+}
+
+/// Similar to UNIX's `lp`, this function calls cupsPrintFile to quickly dispatch a file to a given destination.
+pub fn print_file_with_options<P: AsRef<Path>>(dest: &Destination, title: &str, file_path: P, options: &PrintOptions) -> Result<i32> {
+    // view Path as bytes
+    let file_path_bytes = file_path.as_ref().as_os_str().as_encoded_bytes();
+
+    // construct NULL delimited strings for C FFI
+    let name_str = CString::new(dest.name.deref()).map_err(|_| Error::NullPointer)?;
+    let file_str = CString::new(file_path_bytes).map_err(|_| Error::NullPointer)?;
+    let title_str = CString::new(title).map_err(|_| Error::NullPointer)?;
+
+    let mut options_array = options.as_cups_option_t()?;
+
+    let job_id = unsafe {
+        bindings::cupsPrintFile(
+            name_str.as_ptr(), 
+            file_str.as_ptr(), 
+            title_str.as_ptr(), 
+            options_array.len() as c_int, 
+            options_array.as_mut_ptr()
+        )
+    };
+    
+    // loop over all given options and use `drop_cups_option_t` to free the allocated CStrings
+    options_array.into_iter().for_each(|op| unsafe { drop_cups_option_t(op) });
+
+    if job_id == 0 {
+        return Err(Error::JobCreationFailed("could not print file".to_string()))
+    }
+
+    Ok(job_id)
 }
